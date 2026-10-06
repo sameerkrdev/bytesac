@@ -57,10 +57,11 @@ logo lock. Master −14 LUFS (ref5 is −24.7; ours follows the house loudness).
   our own words). Film lengthened to 68 s; music extended on measured downbeats (drop 30.616 s, final hit 66.4 s).
 - Mix −14.0 LUFS, frozen time 3% (ref5 3%).
 
-### Known issue (open)
+### Voiceover v3 (2026-10-06): pronunciation fixed
 
-The current VO says "Byte-seek" and reads USDC as a word. A test with `gemini-3.8-flash-tts` and the spellings
-"Byte sack" and "U, S, D, C" fixed both and sounded more human (8.5/10), but the Gemini prepaid credits ran out before
-the 12 lines could be regenerated. Note: that model rejects a system instruction, so its direction must be a short
-style prefix in the text (a long one gets read aloud). After a top-up: regenerate the lines, re-time `vo.json` and the
-shot times to the new durations, rerun `node tools/product-audio.mjs`, re-render.
+The 12 lines were regenerated with  (voice Iapetus) from plain text with the spellings
+"Byte sack" and "U, S, D, C". No style prefix: this model reads any direction aloud and rejects a system instruction.
+Gemini 3.1 Pro checked the final mix: "BITE-sack" every time, U-S-D-C as letters, clearly intelligible, natural (9/10),
+no clicks. Lines are shorter at natural speed (no speed-up), so the shots were re-timed to the measured phrase pauses
+(, card times, thesis words, a four-item to-do list at 1.6 s each, the word cues, chips and tagline).
+Mix −14.0 LUFS, frozen time 3%.

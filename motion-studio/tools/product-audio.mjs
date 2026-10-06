@@ -2,7 +2,7 @@
 // 1. Music: the Lyria track (assets/audio/product-0.mp3) extended on measured downbeats: three intro bars
 //    ([3.019, 11.297) copied after 11.297) and one groove bar ([33.367, 36.13) copied after 36.13), so the drop lands at
 //    30.616 s and the final hit at about 66.4 s.
-// 2. Voiceover: Gemini TTS lines (public/vo/L01–L12.wav, voice "Iapetus", 1.1x) placed at src/product/vo.json.
+// 2. Voiceover: Gemini TTS lines (public/vo/L01–L12.wav, gemini-3.8-flash-tts, voice "Iapetus") placed at src/product/vo.json.
 // 3. SFX from a cue sheet (tools/sfx.mjs), on the film's events (src/product/ProductFilm.tsx T).
 // 4. Music ducked under the voice (sidechain), voice in front like the reference; master -14 LUFS, -1 dBTP.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -25,11 +25,11 @@ const voGraph = keys.map((k, i) => `[${i}:a]adelay=${Math.round(VO[k] * 1000)}:a
 ff([...voIn, "-filter_complex", voGraph, "-map", "[vo]", "-ac", "1", "assets/audio/product-vo.wav"]);
 
 // ---- 3. SFX (times mirror T in ProductFilm.tsx)
-const T = { wealth: 9.3, built: 10.1, overnight: 10.5, echo: 11.25, strategy: 12.45, icon: 14.9, prompt: 15.7, chaos: 24.3, hype: 25.2, words: 27.4,
+const T = { wealth: 8.86, built: 9.44, overnight: 9.74, echo: 10.4, strategy: 11.2, icon: 13.6, prompt: 14.4, chaos: 22.0, hype: 23.0, words: 26.6,
   logo: 30.616, baskets: 33.6, task: 39.2, legs: 41.8, review: 47.1, drift: 51.6, tokenized: 56.0, end: 60.6 };
-const CARD_AT = [0.25, 1.7, 3.35, 3.85, 4.5, 4.95, 5.8, 7.05, 7.55, 8.1];
-const TODO = [[0.9, 16], [2.5, 18], [4.0, 22], [5.55, 15], [7.1, 15]];
-const WORD_AT = [0.2, 1.0, 1.22, 1.45, 1.7];
+const CARD_AT = [0.25, 1.7, 3.4, 3.8, 4.24, 4.65, 5.06, 6.02, 6.68, 7.3];
+const TODO = [[0.9, 16], [2.5, 18], [4.1, 22], [5.7, 15]];
+const WORD_AT = [0.4, 1.18, 1.35, 1.57, 1.72];
 const seq = (t0, n, step, type, gain, len = 0.05) => Array.from({ length: n }, (_, i) => ({ t: t0 + i * step, type, gain, len }));
 const cues = [
   ...CARD_AT.map((a, i) => ({ t: a, type: i === 0 ? "rise" : "whoosh", len: i === 0 ? 0.7 : 0.32, gain: i === 0 ? 0.3 : 0.18 })),
@@ -40,12 +40,12 @@ const cues = [
   { t: T.chaos, type: "whoosh", len: 0.8, gain: 0.35 }, ...seq(T.hype, 6, 0.35, "whoosh", 0.2, 0.4),
   ...WORD_AT.map((a) => ({ t: T.words + a, type: "tick", len: 0.07, gain: 0.7 })),
   { t: T.logo, type: "thump", len: 1.2, gain: 0.6 }, { t: T.logo + 0.05, type: "tink", len: 1.4, gain: 0.5 }, ...seq(T.logo + 0.95, 7, 0.07, "tick", 0.45),
-  { t: T.baskets, type: "whoosh", len: 0.8, gain: 0.3 }, ...seq(T.baskets + 3.3, 3, 0.15, "tink", 0.3, 0.7),
+  { t: T.baskets, type: "whoosh", len: 0.8, gain: 0.3 }, ...seq(T.baskets + 3.46, 3, 0.15, "tink", 0.3, 0.7),
   ...seq(T.task + 0.5, 3, 1 / 9, "tick", 0.6), { t: T.task + 2.35, type: "tick", len: 0.08, gain: 1.1 }, { t: T.task + 2.4, type: "shimmer", len: 1.2, gain: 0.35 },
   { t: T.legs, type: "whoosh", len: 0.9, gain: 0.35 }, ...seq(T.legs + 1.22, 5, 0.62, "tink", 0.25, 0.6),
   { t: T.review, type: "whoosh", len: 0.8, gain: 0.3 }, { t: T.review + 2.6, type: "tick", len: 0.08, gain: 1.1 },
   { t: T.drift, type: "whoosh", len: 0.8, gain: 0.3 }, { t: T.drift + 1.9, type: "tick", len: 0.08, gain: 1.1 }, { t: T.drift + 2.25, type: "tink", len: 1.0, gain: 0.35 },
-  { t: T.tokenized, type: "whoosh", len: 0.8, gain: 0.3 }, ...[0.3, 1.36, 3.06, 3.84].map((a) => ({ t: T.tokenized + a, type: "tink", len: 0.7, gain: 0.3 })),
+  { t: T.tokenized, type: "whoosh", len: 0.8, gain: 0.3 }, ...[0.3, 1.6, 2.92, 3.67].map((a) => ({ t: T.tokenized + a, type: "tink", len: 0.7, gain: 0.3 })),
   { t: T.end, type: "thump", len: 1.2, gain: 0.5 }, { t: T.end + 0.05, type: "tink", len: 1.4, gain: 0.4 }, ...seq(T.end + 0.95, 7, 0.07, "tick", 0.45),
 ];
 writeFileSync("assets/audio/product-cues.json", JSON.stringify(cues, null, 1));

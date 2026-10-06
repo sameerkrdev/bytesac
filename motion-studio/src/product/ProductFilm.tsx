@@ -18,8 +18,8 @@ const DROP = 30.616;
 export const PRODUCT_DURATION = 68;
 
 const T = {
-  cards: 0, wealth: 9.3, isnt: 9.75, built: 10.1, overnight: 10.5, echo: 11.25, strategy: 12.45, icon: 14.9, prompt: 15.7,
-  chaos: 24.3, hype: 25.2, words: 27.4, logo: DROP, baskets: 33.6, task: 39.2, legs: 41.8, review: 47.1, drift: 51.6,
+  cards: 0, wealth: 8.86, isnt: 9.16, built: 9.44, overnight: 9.74, echo: 10.4, strategy: 11.2, icon: 13.6, prompt: 14.4,
+  chaos: 22.0, hype: 23.0, words: 26.6, logo: DROP, baskets: 33.6, task: 39.2, legs: 41.8, review: 47.1, drift: 51.6,
   tokenized: 56.0, end: 60.6,
 };
 
@@ -83,14 +83,14 @@ const Big: React.FC<{ children: React.ReactNode; size: number; style?: React.CSS
 const CARDS = [
   { src: "h1900", tag: "1900 · Trading floors", at: 0.25 },
   { src: "h1920", tag: "1920 · Ticker tape", at: 1.7 },
-  { src: "f1950", tag: "1950 · Charge cards", at: 3.35 },
-  { src: "f1967", tag: "1967 · Cash machines", at: 3.85 },
-  { src: "f1971", tag: "1971 · Electronic exchanges", at: 4.5 },
-  { src: "f1995", tag: "1995 · Online banking", at: 4.95 },
-  { src: "f2007", tag: "2007 · Mobile banking", at: 5.8 },
-  { src: "f2009", tag: "2009 · Bitcoin", at: 7.05 },
-  { src: "f2020", tag: "2020 · DeFi", at: 7.55 },
-  { src: "ftoday", tag: "Today · Tokenized assets", at: 8.1 },
+  { src: "f1950", tag: "1950 · Charge cards", at: 3.4 },
+  { src: "f1967", tag: "1967 · Cash machines", at: 3.8 },
+  { src: "f1971", tag: "1971 · Electronic exchanges", at: 4.24 },
+  { src: "f1995", tag: "1995 · Online banking", at: 4.65 },
+  { src: "f2007", tag: "2007 · Mobile banking", at: 5.06 },
+  { src: "f2009", tag: "2009 · Bitcoin", at: 6.02 },
+  { src: "f2020", tag: "2020 · DeFi", at: 6.68 },
+  { src: "ftoday", tag: "Today · Tokenized assets", at: 7.3 },
 ];
 const CW = 720, CH = 540;
 /** Card i's offset from the stack centre: alternating lower-left / lower-right, like a hand-dealt pile. */
@@ -101,7 +101,7 @@ const Cards: React.FC<{ lt: number; t: number }> = ({ lt, t }) => {
   // The stack recentres as it grows (one spring per new card) and slowly pushes in.
   const keys: [number, number][] = CARDS.map((c, i) => [c.at, -cardOffset(i)[1]! / 2]);
   const lift = CARDS.reduce((acc, c, i) => acc + (i === 0 ? 0 : (keys[i]![1] - keys[i - 1]![1]) * spring(lt - c.at, 140, 22)), 0);
-  const push = 1 + 0.06 * clamp(lt / 9);
+  const push = 1 + 0.06 * clamp(lt / 8.6);
   const thesis = t >= T.wealth;
   return (
     <AbsoluteFill style={{ background: "#000" }}>
@@ -159,7 +159,7 @@ const Happen: React.FC<{ lt: number }> = ({ lt }) => {
 const Echo: React.FC<{ lt: number }> = ({ lt }) => {
   const cols = 12, rows = 14;
   const clear = ramp(lt, 0.25, 0.7);
-  const line = ramp(lt, 0.55, 0.3);
+  const line = ramp(lt, 0.18, 0.3);
   return (
     <AbsoluteFill style={{ background: "#000" }}>
       {Array.from({ length: cols * rows }, (_, k) => {
@@ -220,8 +220,8 @@ const Icon: React.FC<{ lt: number }> = ({ lt }) => {
 /* ------------------------------------------------------------- 7 · the DIY to-do list typed and replaced */
 
 /** Typed one after another on the VO ("…swapping, bridging, rebalancing… and checking six wallets a day"). */
-const TODO = ["Swap USDC to SOL", "Bridge ETH to Base", "Rebalance my portfolio", "Check 6 wallets", "Read 40 threads"];
-const TODO_AT = [0.9, 2.5, 4.0, 5.55, 7.1];
+const TODO = ["Swap USDC to SOL", "Bridge ETH to Base", "Rebalance my portfolio", "Check 6 wallets"];
+const TODO_AT = [0.9, 2.5, 4.1, 5.7];
 
 const Prompt: React.FC<{ lt: number }> = ({ lt }) => {
   const push = ramp(lt, 0.5, 0.5, easeInOut);
@@ -299,7 +299,7 @@ const WORDS = ["hype", "is", "not", "a", "plan."];
 
 const Words: React.FC<{ lt: number }> = ({ lt }) => {
   // "Hype is not a plan." — word starts measured in the VO line (it starts at 27.6 s).
-  const AT = [0.2, 1.0, 1.22, 1.45, 1.7];
+  const AT = [0.4, 1.18, 1.35, 1.57, 1.72];
   let i = 0;
   AT.forEach((a, k) => { if (lt >= a) i = k; });
   const each = 0;
@@ -337,7 +337,7 @@ const LogoBuild: React.FC<{ lt: number; outAt?: number; tagline?: boolean }> = (
       </div>
       {tagline && (
         <div style={{ position: "absolute", left: 0, right: 0, top: CY + 130, textAlign: "center", opacity: 0.85 }}>
-          <Typewriter lt={lt} text="Invest in strategies, not individual trades." at={2.05} cps={13} size={54} color={dk.ink} cursor={false} />
+          <Typewriter lt={lt} text="Invest in strategies, not individual trades." at={1.88} cps={15} size={54} color={dk.ink} cursor={false} />
         </div>
       )}
     </AbsoluteFill>
@@ -487,7 +487,7 @@ const Drift: React.FC<{ lt: number; dur: number }> = ({ lt, dur }) => {
 
 const Baskets: React.FC<{ lt: number; dur: number }> = ({ lt, dur }) => {
   const cards = ["discover-card-balanced", "discover-card-core", "discover-card-solana"];
-  const verified = 3.3; // VO "verified by Bytesac" at 36.94 s
+  const verified = 3.46; // VO "verified by Bytesac" at 37.06 s
   const p = lt / dur;
   return (
     <AbsoluteFill style={{ background: dk.deep }}>
@@ -521,9 +521,9 @@ const Baskets: React.FC<{ lt: number; dur: number }> = ({ lt, dur }) => {
 
 const ASSET_CHIPS = [
   { label: "Crypto", sub: "BTC · ETH · SOL", at: 0.3, x: -560, y: -170 },
-  { label: "Tokenized stocks", sub: "where available", at: 1.36, x: 300, y: -230 },
-  { label: "Tokenized funds", sub: "e.g. T-bills", at: 3.06, x: -520, y: 160 },
-  { label: "Tokenized gold", sub: "on chain", at: 3.84, x: 340, y: 130 },
+  { label: "Tokenized stocks", sub: "where available", at: 1.6, x: 300, y: -230 },
+  { label: "Tokenized funds", sub: "e.g. T-bills", at: 2.92, x: -520, y: 160 },
+  { label: "Tokenized gold", sub: "on chain", at: 3.67, x: 340, y: 130 },
 ];
 
 const Tokenized: React.FC<{ lt: number }> = ({ lt }) => {
