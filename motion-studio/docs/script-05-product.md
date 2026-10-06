@@ -59,9 +59,9 @@ logo lock. Master −14 LUFS (ref5 is −24.7; ours follows the house loudness).
 
 ### Voiceover v3 (2026-10-06): pronunciation fixed
 
-The 12 lines were regenerated with  (voice Iapetus) from plain text with the spellings
+The 12 lines were regenerated with `gemini-3.8-flash-tts` (voice Iapetus) from plain text with the spellings
 "Byte sack" and "U, S, D, C". No style prefix: this model reads any direction aloud and rejects a system instruction.
 Gemini 3.1 Pro checked the final mix: "BITE-sack" every time, U-S-D-C as letters, clearly intelligible, natural (9/10),
 no clicks. Lines are shorter at natural speed (no speed-up), so the shots were re-timed to the measured phrase pauses
-(, card times, thesis words, a four-item to-do list at 1.6 s each, the word cues, chips and tagline).
+(`vo.json`, card times, thesis words, a four-item to-do list at 1.6 s each, the word cues, chips and tagline).
 Mix −14.0 LUFS, frozen time 3%.
