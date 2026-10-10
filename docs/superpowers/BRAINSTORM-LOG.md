@@ -195,6 +195,18 @@ Brief: Android device run of the mobile app with MetaMask, Trust Wallet and Phan
 | 5 | Waitlist From | sameer@bytesac.com + WAITLIST_EMAIL_FROM (rec.) · mail subdomain · global EMAIL_FROM | **sameer@bytesac.com** | Keep EMAIL_FROM for OTP/ops |
 | 6 | app.bytesac.com `/` | Redirect /home or /sign-in (rec.) · keep marketing · redirect apex | **Redirect /home or /sign-in** | Marketing/waitlist on apex only |
 
+## Spec 21 — Basket page flow (reference-led) and per-basket FAQ (2026-10-10)
+
+| # | Question | Options | User's answer | Result |
+|---|---|---|---|---|
+| 1 | D2 FAQ lifecycle | Part of version (rec.) · live on basket · live + ops post-review | **Part of version** | JSONB `faq` on `basket_versions`, reviewed, frozen, carried forward, hashed, diffed |
+| 2 | D1 Benchmark on the chart | None (rec.) · BTC from snapshots · external index | **None** | Version markers and range chips only |
+| 3 | D3 Updates titles | New manager field (rec.) · derive from rationale · field required from v2 | **New optional field** | `changeTitle` ≤120; fallback "Version N", v1 "Basket launched" |
+| 4 | D4 Structured risks and sources | New version fields (rec.) · keep free text · sources only | **New version fields** | `keyCharacteristics`, `riskFactors`, `dataSources`; risk factor satisfies the risk disclosure |
+| 5 | D5 Header image | Asset stack only (rec.) · manager cover upload | **Asset stack only** | No upload |
+| 6 | Consolidated design (with rulings R1–R13) | approve / change | **Approved** | Spec `2026-10-10-basket-page-flow-faq-design.md` |
+
+
 ## Roadmap decisions
 
 - 2026-10-02: rebalance (Spec 9) before fees (Spec 10); then RWAs (Spec 11).
