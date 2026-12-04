@@ -145,12 +145,12 @@ describe("runGroup", () => {
 
 describe("runGroup at tier sign_and_send", () => {
   const sig = (i: number) => new Uint8Array(64).fill(i);
-  const sendOpts = () => opts({ tier: "sign_and_send", walletName: "MetaMask" });
+  const sendOpts = () => opts({ tier: "sign_and_send", walletName: "Sender" });
 
   it("claims before the wallet opens and reports the signatures in transaction order, base58", async () => {
     const a = api(), s = signer(), t = trace();
     const out = await runGroup(a, s, "O1", t.dispatch, sendOpts());
-    expect(a.requestGroup).toHaveBeenCalledWith("O1", { chain: "solana", tier: "sign_and_send", walletName: "MetaMask", idempotencyKey: expect.any(String) });
+    expect(a.requestGroup).toHaveBeenCalledWith("O1", { chain: "solana", tier: "sign_and_send", walletName: "Sender", idempotencyKey: expect.any(String) });
     expect(a.claimGroup).toHaveBeenCalledWith("O1", "G1");
     expect(s.signAndSendSolanaAll).toHaveBeenCalledWith(["tx-fee", "tx-a", "tx-b"]);
     expect(vi.mocked(a.claimGroup).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(s.signAndSendSolanaAll!).mock.invocationCallOrder[0]!);
@@ -179,9 +179,54 @@ describe("runGroup at tier sign_and_send", () => {
     expect(run(t.events)).toMatchObject({ kind: "failed", code: "WALLET_REJECTED" });
   });
 
+  it("checks the wallet before claiming: a wrong wallet claims and releases nothing", async () => {
+    const a = api(), t = trace(), s = signer({ checkSolanaWallet: vi.fn().mockRejectedValue(new WrongWalletError("Connect Sender")) });
+    await runGroup(a, s, "O1", t.dispatch, sendOpts());
+    expect(a.claimGroup).not.toHaveBeenCalled();
+    expect(s.signAndSendSolanaAll).not.toHaveBeenCalled();
+    expect(a.releaseGroup).not.toHaveBeenCalled();
+    expect(run(t.events)).toMatchObject({ kind: "failed", code: "WRONG_WALLET" });
+  });
+
+  it("a rejection after part of the batch was broadcast keeps asking the server until the chain decides, then reports what was sent", async () => {
+    vi.useFakeTimers();
+    try {
+      const pending = op({ legs: [{ id: "F", status: "SUBMITTING" }, { id: "A", status: "SUBMITTING" }, { id: "B", status: "SUBMITTING" }] as OperationView["legs"] });
+      const decided = op({ needsAction: true, legs: [{ id: "F", status: "SUBMITTED" }, { id: "A", status: "PLANNED" }, { id: "B", status: "PLANNED" }] as OperationView["legs"] });
+      const a = api({ releaseGroup: vi.fn<GroupSignerApi["releaseGroup"]>().mockResolvedValueOnce(pending).mockRejectedValueOnce(new TypeError("fetch failed")).mockResolvedValue(decided) });
+      const t = trace();
+      const p = runGroup(a, signer({ signAndSendSolanaAll: vi.fn().mockRejectedValue(new WalletRejectedError()) }), "O1", t.dispatch, sendOpts());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(run(t.events).kind).toBe("releasing");
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await p).toBe(decided);
+      expect(a.releaseGroup).toHaveBeenCalledTimes(3);
+      expect(run(t.events)).toEqual({ kind: "needsAction", op: decided });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a release the chain cannot decide within the retries ends OUTCOME_UNKNOWN, never a second signature", async () => {
+    vi.useFakeTimers();
+    try {
+      const pending = op({ legs: [{ id: "A", status: "SUBMITTING" }] as OperationView["legs"] });
+      const a = api({ releaseGroup: vi.fn<GroupSignerApi["releaseGroup"]>().mockResolvedValue(pending) });
+      const s = signer({ signAndSendSolanaAll: vi.fn().mockRejectedValue(new WalletRejectedError()) }), t = trace();
+      const p = runGroup(a, s, "O1", t.dispatch, sendOpts());
+      await vi.advanceTimersByTimeAsync(200_000);
+      expect(await p).toBeNull();
+      expect(a.releaseGroup).toHaveBeenCalledTimes(30);
+      expect(s.signAndSendSolanaAll).toHaveBeenCalledTimes(1);
+      expect(run(t.events)).toMatchObject({ kind: "failed", code: "OUTCOME_UNKNOWN" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("a wrong wallet (nothing was opened) releases the claim too", async () => {
     const a = api(), t = trace();
-    await runGroup(a, signer({ signAndSendSolanaAll: vi.fn().mockRejectedValue(new WrongWalletError("Connect MetaMask")) }), "O1", t.dispatch, sendOpts());
+    await runGroup(a, signer({ signAndSendSolanaAll: vi.fn().mockRejectedValue(new WrongWalletError("Connect Sender")) }), "O1", t.dispatch, sendOpts());
     expect(a.releaseGroup).toHaveBeenCalledTimes(1);
     expect(run(t.events)).toMatchObject({ kind: "failed", code: "WRONG_WALLET" });
   });

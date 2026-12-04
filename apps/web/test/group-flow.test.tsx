@@ -17,7 +17,7 @@ vi.mock("@/lib/api", () => ({
     quoteLeg: (o: string, l: string) => api.quoteLeg(o, l), continueOperation: (id: string, b: unknown) => api.continueOperation(id, b), getPortfolio: () => api.getPortfolio(), getInvestability: (s: string) => api.getInvestability(s),
   },
 }));
-const wallet = vi.hoisted(() => ({ signSolana: vi.fn(), signSolanaAll: vi.fn(), signAndSendSolanaAll: vi.fn(), chooseTier: vi.fn(), walletName: "Phantom", connectionKey: "a" }));
+const wallet = vi.hoisted(() => ({ signSolana: vi.fn(), signSolanaAll: vi.fn(), signAndSendSolanaAll: vi.fn(), checkSolanaWallet: vi.fn(), chooseTier: vi.fn(), walletName: "Phantom", connectionKey: "a" }));
 vi.mock("@/lib/wallet/use-leg-signer", () => ({ useLegSigner: () => wallet }));
 vi.mock("@reown/appkit/react", () => ({ useAppKit: () => ({ open: vi.fn() }), useAppKitState: () => ({ open: false }) }));
 import { InvestButton } from "@/components/invest/invest-button";
@@ -174,14 +174,14 @@ describe("chunks", () => {
   });
 });
 
-describe("MetaMask sign and send", () => {
+describe("sign-and-send tier (a wallet that signs and sends a batch)", () => {
   const sig = (n: number) => new Uint8Array(64).fill(n);
   const B58 = expect.stringMatching(/^[1-9A-HJ-NP-Za-km-z]{80,90}$/); // app-core encodes the raw 64 bytes
   const feeGroup = () => group({ transactions: [{ legId: ID(10), kind: "fee", serializedBase64: "fee-tx" }], legs: [] });
   const assetGroup = () => group({ groupId: ID(51), transactions: [{ legId: ID(11), kind: "asset", serializedBase64: "buy-tx" }] });
 
   it("uses tier sign_and_send: two wallet calls for one fee group and one asset group, each claimed first and reported after", async () => {
-    wallet.walletName = "MetaMask";
+    wallet.walletName = "Sender";
     wallet.chooseTier.mockResolvedValue("sign_and_send");
     wallet.signAndSendSolanaAll.mockResolvedValueOnce([sig(1)]).mockResolvedValueOnce([sig(2)]);
     const afterFee = plan({ status: "IN_PROGRESS", legs: [feeLeg({ status: "SUBMITTED", sourceTx: "5xFee" }), buyLeg()] });
@@ -192,8 +192,8 @@ describe("MetaMask sign and send", () => {
     await confirmPlan();
     await waitFor(() => expect(api.sentGroup).toHaveBeenCalledTimes(2));
     expect(api.requestGroup.mock.calls.map(([, b]) => b)).toEqual([
-      { chain: "solana", tier: "sign_and_send", walletName: "MetaMask", idempotencyKey: expect.any(String) },
-      { chain: "solana", tier: "sign_and_send", walletName: "MetaMask", idempotencyKey: expect.any(String) },
+      { chain: "solana", tier: "sign_and_send", walletName: "Sender", idempotencyKey: expect.any(String) },
+      { chain: "solana", tier: "sign_and_send", walletName: "Sender", idempotencyKey: expect.any(String) },
     ]);
     expect(wallet.signAndSendSolanaAll.mock.calls).toEqual([[["fee-tx"]], [["buy-tx"]]]);
     expect(api.claimGroup.mock.calls.map(([, g]) => g)).toEqual([ID(50), ID(51)]);
@@ -205,7 +205,7 @@ describe("MetaMask sign and send", () => {
   });
 
   it("a cancelled popup releases the group and says so; another error says to wait and never releases", async () => {
-    wallet.walletName = "MetaMask";
+    wallet.walletName = "Sender";
     wallet.chooseTier.mockResolvedValue("sign_and_send");
     wallet.signAndSendSolanaAll.mockRejectedValueOnce(new WalletRejectedError());
     const view = plan({ legs: [feeLeg({ status: "SUBMITTING" }), buyLeg()] });
@@ -224,8 +224,8 @@ describe("MetaMask sign and send", () => {
     expect(api.releaseGroup).not.toHaveBeenCalled();
   });
 
-  it("the review asks for the plan with the tier the wallet signs with, so MetaMask is told 2 approvals (review M7)", async () => {
-    wallet.walletName = "MetaMask";
+  it("the review asks for the plan with the tier the wallet signs with, so a sign-and-send wallet is told 2 approvals (review M7)", async () => {
+    wallet.walletName = "Sender";
     wallet.chooseTier.mockResolvedValue("sign_and_send");
     api.investPlan.mockResolvedValue(plan({ approvalsEstimate: 2 }));
     flow();
@@ -235,7 +235,7 @@ describe("MetaMask sign and send", () => {
   });
 
   it("after a wallet error past the claim, the page reads the claimed legs and waits: no Try again (review M4)", async () => {
-    wallet.walletName = "MetaMask";
+    wallet.walletName = "Sender";
     wallet.chooseTier.mockResolvedValue("sign_and_send");
     wallet.signAndSendSolanaAll.mockRejectedValueOnce(new Error("socket closed"));
     api.investPlan.mockResolvedValue(plan({ approvalsEstimate: 2 }));

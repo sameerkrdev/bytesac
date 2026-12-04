@@ -14,10 +14,16 @@ import { standardWallets } from "@/lib/wallet/standard-wallets";
 import { same, useWalletForChain } from "@/lib/wallet/use-wallet-for-chain";
 
 /**
- * Wallets whose own popups cost one approval per transaction when asked to sign a batch, but only two when they sign AND send it (spec 22 B-27). The name is
- * the Reown `walletInfo.name`; another wallet joins once telemetry shows it benefits.
+ * Wallets that sign AND send a whole batch behind fewer popups than transactions (spec 22 B-27); none is known yet. The name is the Reown `walletInfo.name`;
+ * a wallet joins only once the wallet lab shows it. MetaMask was listed for "two approvals" and was removed on 2026-10-12: its batched
+ * `solana:signAndSendTransaction` shows one popup per transaction, the same count as signing one by one, while taking the send out of the server's hands.
  */
-export const SIGN_AND_SEND_WALLETS = ["MetaMask"] as const;
+export const SIGN_AND_SEND_WALLETS: readonly string[] = [];
+/**
+ * Wallets that show one popup per transaction for every Solana batch method (`signAllTransactions` and `signAndSendTransaction`), so they use tier `single`
+ * from the start: the fee alone, then one leg per approval, sent by the server in order (MetaMask, observed 2026-10-12).
+ */
+export const ONE_POPUP_PER_TRANSACTION_WALLETS: readonly string[] = ["MetaMask"];
 const SIGN_AND_SEND = "solana:signAndSendTransaction";
 type SignAndSendFeature = { signAndSendTransaction(...inputs: { account: { address: string }; chain: string; transaction: Uint8Array }[]): Promise<{ signature: Uint8Array }[]> };
 
@@ -67,9 +73,14 @@ export function useLegSigner(me: MeResponse | undefined) {
   return {
     connectionKey,
     walletName,
-    /** `sign_and_send` for a listed wallet that exposes the Wallet Standard feature, else `sign_all` (which downgrades to `single` when the wallet cannot sign a batch). */
-    chooseTier: async (): Promise<"sign_and_send" | "sign_all"> =>
-      (SIGN_AND_SEND_WALLETS as readonly string[]).includes(walletName ?? "") && !!(await standard())?.features[SIGN_AND_SEND] ? "sign_and_send" : "sign_all",
+    /**
+     * `single` for a wallet with one popup per transaction; `sign_and_send` for a listed wallet that exposes the Wallet Standard feature; else `sign_all`
+     * (which downgrades to `single` when the wallet cannot sign a batch).
+     */
+    chooseTier: async (): Promise<"sign_and_send" | "sign_all" | "single"> => {
+      if (ONE_POPUP_PER_TRANSACTION_WALLETS.includes(walletName ?? "")) return "single";
+      return SIGN_AND_SEND_WALLETS.includes(walletName ?? "") && !!(await standard())?.features[SIGN_AND_SEND] ? "sign_and_send" : "sign_all";
+    },
     signSolana: (serializedBase64: string) => guard(async () => toBase64(await (await solana()).signTransaction(fromBase64(serializedBase64)))),
 
     /** One approval for a whole signing group, in order. A wallet or provider without `signAllTransactions` throws "not supported", which the group signer treats as a downgrade. */
@@ -79,7 +90,14 @@ export function useLegSigner(me: MeResponse | undefined) {
       return (await provider.signAllTransactions(serializedBase64.map(fromBase64))).map(toBase64);
     }),
 
-    /** The wallet signs and broadcasts the batch (two approvals on MetaMask); returns the raw 64-byte signatures in input order, which app-core encodes. */
+    /** Throws `WrongWalletError` unless the linked Solana wallet is connected and exposes the sign-and-send feature (checked before a group is claimed). */
+    checkSolanaWallet: () => guard(async () => {
+      await solana();
+      const wallet = await standard();
+      if (!wallet?.accounts.some((a) => a.address === linked("solana")) || !wallet.features[SIGN_AND_SEND]) throw new WrongWalletError("Solana wallet");
+    }),
+
+    /** The wallet signs and broadcasts the batch; returns the raw 64-byte signatures in input order, which app-core encodes. */
     signAndSendSolanaAll: (serializedBase64: string[]) => guard(async () => {
       await solana(); // selects the linked wallet and checks the address
       const wallet = await standard();

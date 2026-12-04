@@ -10,7 +10,7 @@ vi.mock("wagmi/actions", () => ({ getAccount: vi.fn(), waitForTransactionReceipt
 vi.mock("@/lib/appkit", () => ({ appKit: { getProvider: () => ({}), getAddress: () => ADDRESS } }));
 vi.mock("@/lib/wallet/use-wallet-for-chain", () => ({ same: (a: string, b: string) => a === b, useWalletForChain: () => ({ ensure: async () => state.ready, connectionKey: "k" }) }));
 vi.mock("@/lib/wallet/standard-wallets", () => ({ standardWallets: async () => state.wallets }));
-import { SIGN_AND_SEND_WALLETS, useLegSigner } from "@/lib/wallet/use-leg-signer";
+import { ONE_POPUP_PER_TRANSACTION_WALLETS, SIGN_AND_SEND_WALLETS, useLegSigner } from "@/lib/wallet/use-leg-signer";
 
 const ADDRESS = "So11111111111111111111111111111111111111112";
 const user = () => ({ ...me(), wallet: { ...me().wallet, addresses: [{ chain: "solana", status: "active", address: ADDRESS, walletName: "MetaMask" }] } }) as unknown as ReturnType<typeof me>;
@@ -21,19 +21,31 @@ const hook = () => renderHook(() => useLegSigner(user())).result.current;
 beforeEach(() => { state.walletName = "MetaMask"; state.wallets = []; state.ready = "ready"; });
 
 describe("tier choice", () => {
-  it("MetaMask with the Wallet Standard feature signs and sends", async () => {
-    expect(SIGN_AND_SEND_WALLETS).toEqual(["MetaMask"]);
+  it("MetaMask signs one transaction per popup, so it uses single even with the Wallet Standard feature (2026-10-12)", async () => {
+    expect(ONE_POPUP_PER_TRANSACTION_WALLETS).toEqual(["MetaMask"]);
+    expect(SIGN_AND_SEND_WALLETS).toEqual([]);
     state.wallets = [wallet("MetaMask", sendFeature(vi.fn()))];
-    expect(await hook().chooseTier()).toBe("sign_and_send");
+    expect(await hook().chooseTier()).toBe("single");
   });
-  it("MetaMask without the feature, another wallet with it, and no wallet name all keep sign_all", async () => {
-    state.wallets = [wallet("MetaMask", {})];
-    expect(await hook().chooseTier()).toBe("sign_all");
+  it("another wallet, with or without the feature, and no wallet name keep sign_all", async () => {
     state.walletName = "Phantom";
     state.wallets = [wallet("Phantom", sendFeature(vi.fn()))];
     expect(await hook().chooseTier()).toBe("sign_all");
+    state.wallets = [wallet("Phantom", {})];
+    expect(await hook().chooseTier()).toBe("sign_all");
     state.walletName = undefined;
     expect(await hook().chooseTier()).toBe("sign_all");
+  });
+});
+
+describe("checkSolanaWallet", () => {
+  it("passes for the linked account with the feature and is a wrong-wallet error otherwise", async () => {
+    state.wallets = [wallet("MetaMask", sendFeature(vi.fn()))];
+    await expect(hook().checkSolanaWallet()).resolves.toBeUndefined();
+    state.wallets = [wallet("MetaMask", sendFeature(vi.fn()), [{ address: "other" }])];
+    await expect(hook().checkSolanaWallet()).rejects.toBeInstanceOf(WrongWalletError);
+    state.wallets = [wallet("MetaMask", {})];
+    await expect(hook().checkSolanaWallet()).rejects.toBeInstanceOf(WrongWalletError);
   });
 });
 

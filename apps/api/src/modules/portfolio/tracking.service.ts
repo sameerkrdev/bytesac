@@ -157,14 +157,19 @@ const SIGNATURE_PAGE = 1_000;
 const SIGNATURE_PAGES = 3;
 const LANDED_LOOKUPS = 100;
 
+/** Where a sign-and-send claim without a signature stands on chain: it landed (with its signature), it provably never landed, or it may still land / could not be shown not to have landed. */
+export type ClaimOnChain = { landed: string } | "not_landed" | "unresolved";
+
 /**
  * Sign-and-send claims the wallet never reported a signature for (spec 22 section 6.4, step 4): looks the owner's signatures since the claim up (paging back
  * past it) and matches each landed message, oldest first (a claimed transaction lands right after its claim), to the claimed leg's prepared one (ComputeBudget
- * differences allowed). A match records the signature and tracks the leg. No match is FAILED / NOT_LANDED only when the blockhash had expired before the lookup
- * AND every signature since the claim was read and compared; a history too long to read, or more transactions than the lookup budget, keeps the claim (it may
- * have landed). Nothing is resent and nothing is rebuilt. Every claim is handled on its own.
+ * differences allowed). `not_landed` only when the blockhash had expired before the lookup AND every signature since the claim was read and compared; a
+ * blockhash still valid, a history too long to read, or more transactions than the lookup budget is `unresolved` (it may have landed). Reads only; every
+ * claim is answered on its own and nothing is resent or rebuilt. A claim whose lookup throws is `unresolved`.
  */
-async function resolveUnsignedClaims(userId: string, claims: Leg[]): Promise<void> {
+export async function matchUnsignedClaims(userId: string, claims: Leg[]): Promise<Map<string, ClaimOnChain>> {
+  const out = new Map<string, ClaimOnChain>(claims.map((l) => [l.id, "unresolved"]));
+  if (!claims.length) return out;
   const owner = new PublicKey(addressOn(await userAddresses(db, userId), "solana"));
   const sinceOf = (leg: Leg) => (leg.submittedAt ?? leg.updatedAt).getTime() - 10_000; // block times are coarse: a little before the claim still counts
   // Expiry first, then the lookup (as `solanaFinality`): a transaction that lands in between is still in the pages read below.
@@ -200,26 +205,52 @@ async function resolveUnsignedClaims(userId: string, claims: Leg[]): Promise<voi
         const tx = landed.get(signature);
         if (tx && sameExceptComputeBudget(prepared, tx)) { found = signature; break; }
       }
-      if (!found && !expired.get(leg.id)) continue; // it may still land
-      if (!found && (!complete || unread)) {
+      if (found) { taken.add(found); out.set(leg.id, { landed: found }); continue; }
+      if (!expired.get(leg.id)) continue; // it may still land
+      if (!complete || unread) {
         logger.warn("sweep: the wallet's history since the claim is too long to show that it never landed; it stays claimed", { legId: leg.id, operationId: leg.operationId });
         continue;
       }
-      if (found) taken.add(found);
-      const recorded = await db.transaction(async (tx) => {
-        await lockOperation(tx, leg.operationId);
-        const [current] = await tx.select().from(operationLegs).where(eq(operationLegs.id, leg.id));
-        if (current!.status !== "SUBMITTING" || current!.sourceTx) return false; // resolved meanwhile (a late /sent)
-        if (found) await tx.update(operationLegs).set({ sourceTx: found, expectedTx: { ...(current!.expectedTx ?? {}), recentBlockhash: prepared.message.recentBlockhash }, updatedAt: sql`now()` }).where(eq(operationLegs.id, leg.id));
-        else {
+      out.set(leg.id, "not_landed");
+    } catch (err) {
+      logger.warn("sweep: could not resolve a claim without a signature", { legId: leg.id, errMessage: err instanceof Error ? err.message : "unknown" });
+    }
+  }
+  return out;
+}
+
+/** Records a landed claim's signature (the leg is then tracked) under the operation lock; false when the leg was resolved meanwhile (a late /sent). */
+export async function recordLandedClaim(leg: Leg, signature: string): Promise<boolean> {
+  const prepared = preparedOf(leg)!;
+  const recorded = await db.transaction(async (tx) => {
+    await lockOperation(tx, leg.operationId);
+    const [current] = await tx.select().from(operationLegs).where(eq(operationLegs.id, leg.id));
+    if (current!.status !== "SUBMITTING" || current!.sourceTx) return false;
+    await tx.update(operationLegs).set({ sourceTx: signature, expectedTx: { ...(current!.expectedTx ?? {}), recentBlockhash: prepared.message.recentBlockhash }, updatedAt: sql`now()` }).where(eq(operationLegs.id, leg.id));
+    return true;
+  });
+  if (recorded) {
+    await markSubmitted(null, leg.operationId, leg.id);
+    await enqueue("track-leg", { legId: leg.id });
+  }
+  return recorded;
+}
+
+/** The sweep's use of `matchUnsignedClaims`: a landed claim is recorded and tracked, one that provably never landed is FAILED / NOT_LANDED, the rest stay claimed. */
+async function resolveUnsignedClaims(userId: string, claims: Leg[]): Promise<void> {
+  const results = await matchUnsignedClaims(userId, claims);
+  for (const leg of claims) {
+    const r = results.get(leg.id);
+    try {
+      if (r && typeof r === "object") await recordLandedClaim(leg, r.landed);
+      else if (r === "not_landed") {
+        await db.transaction(async (tx) => {
+          await lockOperation(tx, leg.operationId);
+          const [current] = await tx.select().from(operationLegs).where(eq(operationLegs.id, leg.id));
+          if (current!.status !== "SUBMITTING" || current!.sourceTx) return; // resolved meanwhile (a late /sent)
           await setLegStatus(tx, null, current!, "FAILED", { failureReason: "NOT_LANDED" });
           await refreshOperationStatus(tx, null, leg.operationId);
-        }
-        return !!found;
-      });
-      if (recorded) {
-        await markSubmitted(null, leg.operationId, leg.id);
-        await enqueue("track-leg", { legId: leg.id });
+        });
       }
     } catch (err) {
       logger.warn("sweep: could not resolve a claim without a signature", { legId: leg.id, errMessage: err instanceof Error ? err.message : "unknown" });

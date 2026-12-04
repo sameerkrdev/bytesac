@@ -103,6 +103,7 @@ export function GroupProgress({ operationId, autoStart = false }: { operationId:
   const drive = async () => {
     setRunning(true);
     let now = tier === "single" ? tier : await wallet.chooseTier();
+    if (now === "single") setTier("single");
     const leftOut = new Set<string>();
     const signed = new Set<string>();
     const track = (e: GroupSignerEvent) => {
@@ -151,7 +152,7 @@ export function GroupProgress({ operationId, autoStart = false }: { operationId:
   const left = assets.some((l) => l.status === "PLANNED" && !l.recoveryOf);
   const recovery = o.legs.find((l) => l.recoveryOf && l.status === "PLANNED");
   const failure = state.kind === "failed" ? failureCopy(state) : null;
-  const busy = running || state.kind === "quoting" || state.kind === "feeConfirming" || state.kind === "sending";
+  const busy = running || state.kind === "quoting" || state.kind === "feeConfirming" || state.kind === "sending" || state.kind === "releasing";
 
   return (
     <div className="space-y-4">
@@ -163,6 +164,7 @@ export function GroupProgress({ operationId, autoStart = false }: { operationId:
       {state.kind === "quoting" && <p role="status" className="text-sm text-ink-muted"><Loader2 aria-hidden className="mr-2 inline size-4 animate-spin" />Getting fresh prices…</p>}
       {state.kind === "feeConfirming" && <p role="status" className="text-sm text-ink-muted"><Loader2 aria-hidden className="mr-2 inline size-4 animate-spin" />Confirming fee…</p>}
       {state.kind === "signing" && <p role="status" className="text-sm text-ink">Approve in your wallet{tier === "single" && ". Your wallet signs one transaction at a time, so you will be asked several times"}.</p>}
+      {state.kind === "releasing" && <p role="status" className="text-sm text-ink-muted"><Loader2 aria-hidden className="mr-2 inline size-4 animate-spin" />Wallet closed. Checking whether any transaction was already sent (up to 2 minutes). Don't sign again.</p>}
       {state.kind === "sending" && <p role="status" className="text-sm text-ink-muted"><Loader2 aria-hidden className="mr-2 inline size-4 animate-spin" />Sending…</p>}
 
       {failure && (

@@ -13,6 +13,7 @@ import { type Leg, type OpCtx, auditBase, freeUsdcMicro, getOperation, invalidTr
 import { assertSolFor } from "./plan.service";
 import { assertLegAllowed, assertOperable, quoteAssetLeg } from "./quote.service";
 import { markSubmitted } from "./submit.service";
+import { matchUnsignedClaims, recordLandedClaim } from "@/modules/portfolio/tracking.service";
 
 const IN_FLIGHT = ["SUBMITTING", "SUBMITTED", "PENDING_CHAIN", "UNKNOWN"] as const;
 /** `fee_confirming`: the previous fee transaction is on its way and not confirmed yet; the web retries (spec 22 B-26). */
@@ -408,23 +409,38 @@ export async function sentGroup(ctx: OpCtx, opId: string, groupId: string, body:
 }
 
 /**
- * Sign-and-send: the wallet clearly refused (the user rejected the popup). Legs claimed without a signature go back to PLANNED with their bytes cleared; legs that
- * have a signature are never touched. A group that is not CLAIMED has nothing to release (a repeat answers the same view).
+ * Sign-and-send: the wallet ended without reporting signatures (the user rejected a popup, or the wallet was the wrong one). The client's word is not proof that
+ * nothing was broadcast: a wallet that shows one popup per transaction (MetaMask, observed 2026-10-12) broadcasts each approved transaction before the user
+ * rejects a later one, and the rejection then loses the earlier signatures. So every leg claimed without a signature is checked on chain first
+ * (`matchUnsignedClaims`): one that landed is recorded and tracked; one that provably never landed (blockhash expired, history read) goes back to PLANNED with
+ * its bytes cleared; one that may still land stays claimed, and the client calls again (or the sweep resolves it). Legs with a signature are never touched.
+ * The group is RELEASED once nothing of it was sent, SENT once something was, and stays CLAIMED while any leg is unresolved. A group that is not CLAIMED has
+ * nothing to release (a repeat answers the same view).
  */
 export async function releaseGroup(ctx: OpCtx, opId: string, groupId: string): Promise<OperationView> {
   const [op] = await db.select().from(operations).where(and(eq(operations.id, opId), eq(operations.userId, ctx.userId)));
   if (!op) throw notFound();
+  const [group] = await db.select().from(operationGroups).where(and(eq(operationGroups.id, groupId), eq(operationGroups.operationId, op.id)));
+  if (!group) throw notFound();
+  if (group.status !== "CLAIMED") return getOperation(ctx, op.id);
+  const unsigned = (await db.select().from(operationLegs).where(eq(operationLegs.groupId, group.id))).filter((l) => l.status === "SUBMITTING" && !l.sourceTx);
+  const onChain = await matchUnsignedClaims(op.userId, unsigned);
+  for (const leg of unsigned) {
+    const r = onChain.get(leg.id);
+    if (r && typeof r === "object") await recordLandedClaim(leg, r.landed);
+  }
   await db.transaction(async (tx) => {
     await lockOperation(tx, op.id);
-    const [group] = await tx.select().from(operationGroups).where(and(eq(operationGroups.id, groupId), eq(operationGroups.operationId, op.id)));
-    if (!group) throw notFound();
-    if (group.status !== "CLAIMED") return;
+    const [current] = await tx.select().from(operationGroups).where(eq(operationGroups.id, group.id));
+    if (current!.status !== "CLAIMED") return;
     const legs = await tx.select().from(operationLegs).where(eq(operationLegs.groupId, group.id));
-    for (const l of legs.filter((x) => x.status === "SUBMITTING" && !x.sourceTx)) {
+    for (const l of legs.filter((x) => x.status === "SUBMITTING" && !x.sourceTx && onChain.get(x.id) === "not_landed")) {
       const { preparedBase64: _p, signedBase64: _s, recentBlockhash: _r, ...rest } = (l.expectedTx ?? {}) as Record<string, unknown>;
       await setLegStatus(tx, ctx, l, "PLANNED", { submittedAt: null, builtMessageHash: null, quoteExpiresAt: null, groupId: null, expectedTx: rest, minOut: plannedFloor(l), lastError: "WALLET_REJECTED" });
     }
-    await tx.update(operationGroups).set({ status: legs.some((l) => l.sourceTx) ? "SENT" : "RELEASED", updatedAt: sql`now()` }).where(eq(operationGroups.id, group.id));
+    const after = await tx.select().from(operationLegs).where(eq(operationLegs.groupId, group.id));
+    if (after.some((l) => l.status === "SUBMITTING" && !l.sourceTx)) return; // something may still land: keep the claim
+    await tx.update(operationGroups).set({ status: after.some((l) => l.sourceTx) ? "SENT" : "RELEASED", updatedAt: sql`now()` }).where(eq(operationGroups.id, group.id));
   });
   return getOperation(ctx, op.id);
 }
