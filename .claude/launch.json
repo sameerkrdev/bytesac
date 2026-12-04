@@ -118,6 +118,35 @@
         "CI": "1"
       },
       "port": 8091
+    },
+    {
+      "name": "api",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "api",
+        "dev"
+      ],
+      "port": 4000,
+      "env": {
+        "SOLANA_FEE_PAYER_SECRET": "",
+        "EVM_GAS_WALLET_SECRET": ""
+      }
+    },
+    {
+      "name": "worker",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "api",
+        "dev:worker"
+      ],
+      "env": {
+        "SOLANA_FEE_PAYER_SECRET": "",
+        "EVM_GAS_WALLET_SECRET": ""
+      },
+      "port": 4901,
+      "autoPort": false
     }
   ]
 }
